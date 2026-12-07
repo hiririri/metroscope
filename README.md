@@ -33,11 +33,11 @@ node --test tests/*.test.js
 
 ## Features
 
-Atlas with segment-level frequency illumination; map zoom/pan (pan when zoomed); visited/frequency modes; 7/30-day and lifetime filters; clickable train portraits and line/station details; glass tab bar, controls, fleet strip and bottom sheets; personal activity heatmap; local ride creation/editing/deletion; JSON export and demo reset. Records are stored in the browser's localStorage when available.
+Atlas with segment-level frequency illumination; map zoom/pan; visited/frequency modes; 7/30-day and lifetime filters; clickable train portraits and line/station details; glass tab bar, controls, fleet strip and bottom sheets; personal activity heatmap; local ride creation/editing/deletion; JSON export and demo reset. Records are stored in the browser's localStorage when available.
 
 ## Limitations
 
-This is a demo, not a journey planner. The map is schematic and includes only selected stations; some illustrative line chains omit branches and intermediate stations. Fleet assignments and colors are illustrative, not live-verified. Train portraits are stylized SVGs, not exact reproductions. Each record describes a single line ride, not a multi-transfer journey. Duration is estimated unless entered manually. No GPS, external API, real passenger congestion, login or sync. Liquid Glass is a CSS approximation, not the native iOS material or optical refraction. Local data is not encrypted. Browser storage for file:// URLs may vary; prefer localhost. The code is a standalone reconstruction rather than a byte-identical export of the chat widget.
+This is a demo, not a journey planner. Atlas draws geographic traces for its 16 Métro lines. Journey entry uses selected stations. Older combined branch termini on lines 7 and 13 contribute only to the common trunk. Offline traces and station anchors are adapted from Île-de-France Mobilités under Licence Ouverte 2.0. [Rail traces](https://data.iledefrance-mobilites.fr/explore/dataset/traces-du-reseau-ferre-idf/) · [Station locations](https://data.iledefrance-mobilites.fr/explore/dataset/emplacement-des-gares-idf/) Fleet assignments and colors are illustrative, not live-verified. Train portraits are stylized SVGs, not exact reproductions. Each record describes a single line ride, not a multi-transfer journey. Duration is estimated unless entered manually. No GPS, external API, real passenger congestion, login or sync. Liquid Glass is a CSS approximation, not the native iOS material or optical refraction. Local data is not encrypted. Browser storage for file:// URLs may vary; prefer localhost. The code is a standalone reconstruction rather than a byte-identical export of the chat widget.
 
 ## Publish to GitHub
 
