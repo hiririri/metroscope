@@ -25,3 +25,8 @@
 .geo-source a { color: var(--accent); }
 .sheet h3 + p { margin: 6px 0 12px; }
 .compare-map { position: absolute; left: 18px; top: max(172px, 24%); z-index: 3; }
+.repeat-actions { display: flex; gap: 8px; margin: 4px 0 16px; }
+.recall-preview { display: block; width: 100%; text-align: left; padding: 8px 0; margin-bottom: 8px; border-bottom: 1px solid #ffffff24; }
+.recall-preview small { color: var(--accent); }
+.recall-preview span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.old-note { margin: 14px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
