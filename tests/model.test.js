@@ -1,0 +1,6 @@
+const test=require('node:test'),assert=require('node:assert/strict'),L=require('../js/network.js'),M=require('../js/model.js');const now=new Date('2026-12-07T12:00:00Z');
+test('all 16 demo lines have valid seed records',()=>{assert.equal(L.length,16);const a=M.seed(L,now);assert.equal(a.length,L.reduce((s,l)=>s+l.seed,0));assert.ok(a.every(r=>M.validate(r,L)))});
+test('edge counts include both directions and only travelled edges',()=>{const a=[{n:'14',a:1,b:4},{n:'14',a:3,b:1},{n:'6',a:1,b:4}];assert.deepEqual([0,1,2,3,4].map(i=>M.edgeCount(a,'14',i)),[0,2,2,1,0])});
+test('frequency brightness monotonic, capped, and zero when unvisited',()=>{assert.equal(M.brightness(0),0);assert.ok(M.brightness(1)<M.brightness(5));assert.equal(M.brightness(100),1);assert.equal(M.brightness(1,'visited'),1)});
+test('period filters use Paris dates and exclude future dates',()=>{const a=['2026-12-07','2026-12-01','2026-11-30','2026-12-08'].map(date=>({date}));assert.equal(M.filter(a,'week',now).length,2);assert.equal(M.filter(a,'month',now).length,3);assert.equal(M.dateKey(new Date('2026-12-06T23:30:00Z')),'2026-12-07')});
+test('rejects invalid journeys',()=>{const r={n:'14',a:0,b:1,date:'2026-12-07',hour:8,minutes:7};assert.ok(M.validate(r,L));assert.ok(!M.validate({...r,b:0},L));assert.ok(!M.validate({...r,b:99},L));assert.ok(!M.validate({...r,date:'2026-02-31'},L))});
