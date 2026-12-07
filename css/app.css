@@ -19,3 +19,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.compare-map { pointer-events: auto; min-height: 36px; }
+.geo-map { display: block; width: 100%; height: clamp(200px, 38vh, 400px); background: #102127; border-radius: 12px; }
+.geo-source { margin: 8px 0 18px; font-size: 11px; }
+.geo-source a { color: var(--accent); }
+.sheet h3 + p { margin: 6px 0 12px; }
+.compare-map { position: absolute; left: 18px; top: max(172px, 24%); z-index: 3; }
