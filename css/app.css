@@ -19,12 +19,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.compare-map { pointer-events: auto; min-height: 36px; }
-.geo-map { display: block; width: 100%; height: clamp(200px, 38vh, 400px); background: #102127; border-radius: 12px; }
-.geo-source { margin: 8px 0 18px; font-size: 11px; }
-.geo-source a { color: var(--accent); }
 .sheet h3 + p { margin: 6px 0 12px; }
-.compare-map { position: absolute; left: 18px; top: max(172px, 24%); z-index: 3; }
 .repeat-actions { display: flex; gap: 8px; margin: 4px 0 16px; }
 .recall-preview { display: block; width: 100%; text-align: left; padding: 8px 0; margin-bottom: 8px; border-bottom: 1px solid #ffffff24; }
 .recall-preview small { color: var(--accent); }
@@ -53,3 +48,16 @@
 .capture-stops time { float:right; color:var(--muted); }
 #record details { margin:16px 0; }
 .ride-route { display:block; width:100%; height:130px; background:#132529; border-radius:12px; margin:12px 0; }
+.ticket-dock { background:none; box-shadow:none; border-radius:0; }
+.ticket { position:relative; isolation:isolate; overflow:hidden; padding:12px 19px 13px 72px; border-radius:4px; background-color:#f1e4ce; background-image:repeating-linear-gradient(165deg,transparent 0 7px,#96778016 7.5px 8px); color:#272432; }
+.paper-stock { position:absolute; inset:0 auto 0 0; width:57px; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:4px; color:#413543; border-right:1px dashed #817082; background:#bda4c0; }
+.paper-brand { writing-mode:vertical-rl; transform:rotate(180deg); font:bold italic 25px/1 Georgia,serif; }
+.paper-city { font:700 8px/1 monospace; letter-spacing:1px; }
+.ticket-meta { color:#56444b; border-color:#9c8583; }
+.ticket-actions { justify-content:flex-end; border:0; }
+.ticket-actions button:last-child { color:var(--ink); }
+.track-key { pointer-events:auto; background-color:#12262a; }
+.track-key i { width:16px; height:0; border-top:2px dashed #beade1; }
+.track-key i:nth-of-type(2) { border-top:3px solid #beade1; }
+.track-key i:nth-of-type(3) { border-top:3px double #f4e3ff; box-shadow:0 0 5px #c396ff; }
+.welcome-copy { padding:16px 0; color:var(--muted); line-height:1.55; }
