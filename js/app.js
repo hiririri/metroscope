@@ -127,30 +127,115 @@ function referenceMap() {
     <button class="glass action" data-highlight="${line.n}">View recorded route on Atlas</button>`;
 }
 let ticketId=null, notesOnly=false;
-if(!personal && rides.length){
-  const example=[...rides].sort(M.recentFirst)[0];
-  const stop=get(example.n).p[example.b][2];
-  example.note='Took the long way home with Dad.';
-  example.pin=stop;
+let watcher=null, sampleTimer=null, preview=false, observations=[], captureId=null, result=null;
+let captureStatus='Ready to detect a ride';
+function stopCapture(){
+  if(watcher!==null)navigator.geolocation.clearWatch(watcher);
+  clearInterval(sampleTimer);sampleTimer=null;watcher=null;
+}
+function resetCapture(isPreview){
+  stopCapture();preview=isPreview;observations=[];result=null;captureId=null;
+  captureStatus='Waiting for a station';
+}
+function captureRefresh(){
+  if(modal==='capture'||(!modal && page==='atlas'))render(true);
+}
+function observe(stops,time){
+  if(!stops.length)return;
+  const previous=observations.at(-1);
+  if(previous && (time<=previous.time || time-previous.time<20000))return;
+  if(previous && time-previous.time>15*60000){observations=[];captureId=null;result=null}
+  else if(previous && previous.stops.some(s=>stops.some(t=>s.n===t.n&&s.i===t.i)))return;
+  observations.push({stops,time});
+  let route=MetroCapture.match(observations);
+  if(!route && observations.length>=3){
+    observations=observations.slice(-2);captureId=null;result=null;
+  }
+  captureStatus='Matching station sequence';
+  if(route){
+    const first=new Date(observations[0].time);
+    const [hour,minute]=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit'}).format(first).split(':').map(Number);
+    captureId??=crypto.randomUUID?.()||String(Date.now());
+    result={...route,id:captureId,date:M.dateKey(first),hour,minute,minutes:Math.max(1,Math.round((time-first.getTime())/60000)),source:'detected'};
+    captureStatus=preview?'Sample ride complete':'Ride detected';
+    result.stationTimes=observations.map(s=>({i:s.stops.find(t=>t.n===route.n).i,time:s.time}));
+    if(!preview){
+      rides=[result,...(personal?rides:[]).filter(r=>r.id!==captureId)];
+      personal=true;period='all';
+      captureStatus=persist()?'Ride saved on this device':'Ride retained for this session only';
+    }
+  }
+  captureRefresh();
+}
+function startDetection(){
+  resetCapture(false);
+  if(!navigator.geolocation){captureStatus='Location needs a supported browser and HTTPS.';return}
+  watcher=navigator.geolocation.watchPosition(position=>{
+    if(watcher===null)return;
+    const stops=MetroCapture.detect(position.coords,L,AtlasIndex);
+    observe(stops,position.timestamp);
+  },err=>{
+    captureStatus=err.code===1?'Location permission was denied.':'Waiting for a usable location signal';
+    if(err.code===1)stopCapture();
+    captureRefresh();
+  },{enableHighAccuracy:true,maximumAge:0,timeout:60000});
+}
+function runSample(){
+  resetCapture(true);
+  let index=3;
+  const start=Date.now()-6*60000;
+  const step=()=>{
+    observe([{n:'14',i:index}],start+(index-3)*180000);
+    if(++index>5){clearInterval(sampleTimer);sampleTimer=null}
+  };
+  step();sampleTimer=setInterval(step,1600);
+}
+function routePreview(ride){
+  const line=atlasLines.find(l=>l.n===ride.n);
+  const counts=traceCounts(line,[ride]);
+  const start=line.p[ride.a], end=line.p[ride.b];
+  const trace=line.traces.filter((_,i)=>counts[i]).join(' ');
+  if(!trace)return '';
+  const coordinates=Array.from(trace.matchAll(/([\d.]+),([\d.]+)/g),m=>[+m[1],+m[2]]);
+  const xs=coordinates.map(p=>p[0]),ys=coordinates.map(p=>p[1]);
+  const x=Math.min(...xs)-10,y=Math.min(...ys)-10;
+  return `<svg class="ride-route" viewBox="${x} ${y} ${Math.max(...xs)-x+10} ${Math.max(...ys)-y+10}" role="img" aria-label="Recorded route on line ${line.n}">
+    <path d="${ParisTraces[line.n]}" fill="none" stroke="#43585b" stroke-width="1"/>
+    <path d="${trace}" fill="none" stroke="${line.c}" stroke-linecap="round" stroke-width="3" vector-effect="non-scaling-stroke"/>
+    ${[start,end].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="2" fill="#fff"/>`).join('')}</svg>`;
+}
+function capturePanel(){
+  const stages=observations.map(s=>{
+    const station=s.stops.find(t=>t.n===result?.n)||s.stops[0];
+    return `<li>${esc(get(station.n).p[station.i][2])}<time>${new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit'}).format(s.time)}</time></li>`;
+  }).join('');
+  return `<div class="row"><h2>Ride detection</h2>${circle('close','data-close="1"','Close')}</div>
+    <p class="muted capture-help">While this page is open, your phone looks for three supported stops on one line. Underground signal gaps can leave a ride unrecorded. Only the inferred journey is saved here.</p>
+    <div class="micro">${preview?'SAMPLE REPLAY':'ON THIS DEVICE'}</div><h3 aria-live="polite">${esc(captureStatus)}</h3>
+    <ol class="capture-stops">${stages}</ol>
+    ${result?`<div class="ticket full-ticket">${ticketContent(result,true,preview)}</div>${routePreview(result)}`:''}
+    ${watcher!==null?'<button class="glass action" data-stoptracking="1">Stop detection</button>':'<button class="glass action" data-track="1">Enable location detection</button>'}
+    ${watcher===null&&sampleTimer===null?'<button class="action" data-sample="1">Watch a sample ride</button>':''}`;
 }
 const printedDate = date => new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
 const rideTime = ride => [ride.hour,ride.minute??0].map(value=>String(value).padStart(2,'0')).join(':');
-function ticketContent(ride,full=false){
+function ticketContent(ride,full=false,sample=!personal){
   const line=get(ride.n);
-  return `<span class="ticket-stamp">${personal?'Journey ticket':'Sample ticket'}<time>${printedDate(ride.date)}</time></span>
+  return `<span class="ticket-stamp">${sample?'Sample ticket':ride.source==='detected'?'Detected ride':'Journey ticket'}<time>${printedDate(ride.date)}</time></span>
     <span class="ticket-route">${dot(line)}<strong>${esc(line.p[ride.a][2])} → ${esc(line.p[ride.b][2])}</strong></span>
-    ${ride.note?`<span class="ticket-note">${esc(ride.note)}</span>`:''}
-    ${full?`<span class="ticket-meta">${rideTime(ride)} · ${ride.minutes} min${ride.pin?' · '+esc(ride.pin):''}</span>`:''}`;
+    ${full&&ride.note?`<span class="ticket-note">${esc(ride.note)}</span>`:''}
+    ${`<span class="ticket-meta">${rideTime(ride)} · ${ride.minutes} min${ride.pin?' · '+esc(ride.pin):''}</span>`}`;
 }
 function ticketDock(){
   const latest=data().sort(M.recentFirst)[0];
   return `<section class="ticket-dock">${recallPreview()}${latest?`<button class="ticket" data-ticket="${esc(latest.id)}">${ticketContent(latest)}</button>`:`<div class="ticket">No journeys in this period.</div>`}
-    <div class="ticket-actions"><button data-page="journal">Open journal</button><button data-record="1">${personal?'Record a ride':'Start my journal'}</button></div></section>`;
+    <div class="ticket-actions"><button data-page="journal">Open journal</button><button data-modal="capture">${watcher!==null?'Detection on':'Ride detection'}</button></div></section>`;
 }
 function ticketDetail(){
   const ride=rides.find(r=>String(r.id)===ticketId);
   return `<div class="row"><h2>Journey ticket</h2>${circle('close','data-close="1"','Close')}</div>
-    <div class="ticket full-ticket">${ticketContent(ride,true)}</div>
+    <div class="ticket full-ticket">${ticketContent(ride,true)}</div>${routePreview(ride)}
+    ${ride.source==='detected'&&Array.isArray(ride.stationTimes)?`<h3>Detected stations</h3><ol class="capture-stops">${ride.stationTimes.filter(s=>s && get(ride.n).p[s.i] && Number.isFinite(s.time) && Math.abs(s.time)<8.64e15).map(s=>`<li>${esc(get(ride.n).p[s.i][2])}<time>${new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit'}).format(s.time)}</time></li>`).join('')}</ol>`:''}
     <button class="glass action" data-ride="${esc(ride.id)}">${personal?'Edit journey':'View sample journey'}</button>
     ${ride.pin?`<button class="action" data-station="${esc(ride.pin)}">Memories at ${esc(ride.pin)}</button>`:''}`;
 }
@@ -162,20 +247,24 @@ function recallPreview() {
   if(!recalled) return '';
   return `<button class="recall-preview" data-recall="1"><small>Last time at ${esc(recalled.pin)} · ${esc(recalled.date)}</small><span>${esc(recalled.note)}</span></button>`;
 }
-function journal(){let last='';const ordered=[...rides].sort(M.recentFirst);return `<div class="scroll"><div class="micro">PARIS MÉTRO</div><h1 style="margin:8px 0">Journey journal.</h1><p class="muted">${rides.length} ${personal?'journeys':'demo journeys'}</p><div class="row" style="margin-top:18px"><button class="glass pill" data-export="1">Export JSON</button>${personal?'':'<button class="glass pill" data-record="1">Start my journal</button>'}</div><div class="segment glass journal-filter">${[['all','All rides'],['only','With a note']].map(([value,label])=>`<button data-notes="${value}" class="${notesOnly===(value==='only')?'active':''}" aria-pressed="${notesOnly===(value==='only')}">${label}</button>`).join('')}</div>
-    ${notesOnly&&!ordered.some(r=>r.note)?'<p class="empty">Write a note on a journey to find it here.</p>':''}
-    ${ordered.filter(r=>!notesOnly||r.note).map(r=>{let l=get(r.n),heading=r.date!==last?`<div class="micro" style="margin-top:25px">${printedDate(r.date)}</div>`:'';last=r.date;return heading+`<button class="lineitem journal-entry" style="--line:${l.c}" data-ticket="${esc(r.id)}">${dot(l)}<div class="journal-copy" style="flex:1">${r.note?`<strong>${esc(r.note)}</strong>`: ''}${esc(l.p[r.a][2])}<div class="muted">↓ ${esc(l.p[r.b][2])}</div></div><div class="muted" style="text-align:right">${rideTime(r)}<br>${r.minutes} min</div></button>${personal&&r===ordered[0]?`<div class="repeat-actions"><button class="glass pill" data-repeat="${esc(r.id)}">Ride again</button><button class="glass pill" data-return="${esc(r.id)}">Return trip</button></div>`:''}`}).join('')}</div>`}
+function journal(){let last='';const ordered=[...rides].sort(M.recentFirst);return `<div class="scroll"><div class="micro">PARIS MÉTRO</div><h1 style="margin:8px 0">Journey journal.</h1><p class="muted">${rides.length} ${personal?'journeys':'demo journeys'}</p><div class="row" style="margin-top:18px"><button class="glass pill" data-export="1">Export JSON</button>${personal?'':'<button class="glass pill" data-record="1">Add ride manually</button>'}</div><div class="segment glass journal-filter">${[['all','All rides'],['only','Detected']].map(([value,label])=>`<button data-notes="${value}" class="${notesOnly===(value==='only')?'active':''}" aria-pressed="${notesOnly===(value==='only')}">${label}</button>`).join('')}</div>
+    ${notesOnly&&!ordered.some(r=>r.source==='detected')?'<p class="empty">Automatically detected journeys appear here.</p>':''}
+    ${ordered.filter(r=>!notesOnly||r.source==='detected').map(r=>{let l=get(r.n),heading=r.date!==last?`<div class="micro" style="margin-top:25px">${printedDate(r.date)}</div>`:'';last=r.date;return heading+`<button class="lineitem journal-entry" style="--line:${l.c}" data-ticket="${esc(r.id)}">${dot(l)}<div class="journal-copy" style="flex:1">${r.source==='detected'?'<strong>Detected ride</strong>':''}${esc(l.p[r.a][2])}<div class="muted">↓ ${esc(l.p[r.b][2])}</div></div><div class="muted" style="text-align:right">${rideTime(r)}<br>${r.minutes} min</div></button>${personal&&r===ordered[0]?`<div class="repeat-actions"><button class="glass pill" data-repeat="${esc(r.id)}">Ride again</button><button class="glass pill" data-return="${esc(r.id)}">Return trip</button></div>`:''}`}).join('')}</div>`}
 function detail(l){const a=data().filter(r=>r.n===l.n),segments=l.p.slice(0,-1).map((p,i)=>({i,v:edge(l,i)})),fav=[...segments].sort((a,b)=>b.v-a.v)[0],peak=Array.from({length:24},(_,i)=>a.filter(r=>r.hour===i).length),max=Math.max(1,...peak);return `<div class="row"><div class="micro">LINE PROFILE / PARIS</div>${circle('close','data-close="1"','Close')}</div><div class="row"><div><div style="font-size:88px;letter-spacing:-6px;line-height:1;color:${l.c};text-shadow:0 0 30px ${l.c}44">${l.n}</div><h2>Métro ${l.n}</h2><p class="muted">${l.model} · Train portrait</p></div><div style="width:115px;filter:drop-shadow(0 9px 20px ${l.c}44)">${A.train(l)}</div></div><div class="row" style="font-size:11px;margin-top:16px"><span>${esc(l.p[0][2])}</span><span style="height:2px;flex:1;background:${l.c}"></span><span>${esc(l.p.at(-1)[2])}</span></div><div class="divider"></div><div class="row"><div><div class="number">${a.length}</div><div class="muted">Rides</div></div><div><div class="number">${(a.reduce((s,r)=>s+r.minutes,0)/60).toFixed(1)}<small>h</small></div><div class="muted">Est. time</div></div><div><div class="number">${segments.filter(s=>s.v).length}<small>/${segments.length}</small></div><div class="muted">Demo segments</div></div></div><div class="divider"></div><h2 style="font-size:16px">Your illuminated route</h2><svg viewBox="0 0 330 48" width="100%">${segments.map(({i,v})=>`<line x1="${10+i*310/segments.length}" y1="24" x2="${10+(i+1)*310/segments.length}" y2="24" stroke="${v?l.c:'#63777b'}" stroke-width="${v?4:2}" opacity="${v?.38+M.brightness(v)*.62:.3}"/>`).join('')}${l.p.map((p,i)=>`<circle cx="${10+i*310/segments.length}" cy="24" r="4" fill="#1b2d32" stroke="${edge(l,i)||i&&edge(l,i-1)?l.c:'#63777b'}"/>`).join('')}</svg><p class="muted">${fav.v?`Most travelled: ${esc(l.p[fav.i][2])} → ${esc(l.p[fav.i+1][2])} · ${fav.v} rides`:'Your first journey will illuminate this line.'}</p><div class="divider"></div><h2 style="font-size:16px">Personal peak hours</h2><div class="bars">${peak.map((v,i)=>`<button data-heat="${i}:00 · ${v} rides" aria-label="${i}:00 ${v} rides" style="height:${Math.max(3,v/max*100)}%;background:${l.c};opacity:${v?.5+v/max*.5:.12}"></button>`).join('')}</div><div class="row muted"><span>00h</span><span>12h</span><span>23h</span></div><p class="muted" style="margin-top:8px">${esc(heatInfo||(a.length?`Most active around ${peak.indexOf(Math.max(...peak))}:00`:'No travel data yet.'))}</p><button class="glass action" data-reference="${l.n}">Compare geographic route</button><div class="row" style="margin-top:20px"><button class="glass action" data-highlight="${l.n}">Show on map</button><button class="glass action" style="background:${l.c}29;border-color:${l.c}66" data-recordline="${l.n}">+ Add ride</button></div>`}
-let editing=null;function record(){const l=get(recordLine),r=editing?rides.find(r=>String(r.id)===editing):null,a=r?.a??repeatRoute?.a??0,b=r?.b??repeatRoute?.b??l.p.length-1;return `<div class="row"><h2>${r?'Edit':'New'} journey</h2>${circle('close','data-close="1"','Close')}</div><p class="muted">${personal?'Your route lights up on the Atlas.':'Save a ride to start your own map and journal.'}</p><form id="record"><label class="field">A note for this ride<textarea name="note" rows="3" placeholder="What happened on the way?">${esc(r?.note)}</textarea></label><label class="field">Line<select name="n" id="line-select">${L.map(x=>`<option value="${x.n}" ${x.n===l.n?'selected':''}>Métro ${x.n} · ${x.model}</option>`).join('')}</select></label><div class="row"><label class="field" style="flex:1;min-width:0">Departure<select name="a">${l.p.map((p,i)=>`<option value="${i}" ${i===a?'selected':''}>${esc(p[2])}</option>`).join('')}</select></label><label class="field" style="flex:1;min-width:0">Arrival<select name="b">${l.p.map((p,i)=>`<option value="${i}" ${i===b?'selected':''}>${esc(p[2])}</option>`).join('')}</select></label></div><div class="row"><label class="field" style="flex:1;min-width:0">Date<input name="date" type="date" required value="${r?.date||M.dateKey(new Date())}" max="${M.dateKey(new Date())}"></label><label class="field" style="flex:1;min-width:0">Time<input name="time" type="time" required value="${r?rideTime(r):new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit'}).format(new Date())}"></label></div><label class="field">Duration in minutes (optional, otherwise estimated)<input name="minutes" type="number" min="1" max="600" value="${r?.minutes??''}"></label><label class="field">Remember this at<select name="pin">${stationOptions(l,a,b,r?.pin)}</select></label><p class="muted" id="error" style="color:#ffb4a2"></p><button class="glass action" type="submit" style="background:#b4edcf30">Save to my journal</button>${r&&personal?'<button type="button" class="action" data-delete="1" style="color:#ffb4a2">Delete ride</button>':''}</form>`}
-function sheet(){if(!modal)return '';let body='',tint='#a1cfc7';const head=t=>`<div class="row"><h2>${t}</h2>${circle('close','data-close="1"','Close')}</div>`;if(modal==='ticket')body=ticketDetail();else if(modal==='recall' && recalled)body=head(esc(recalled.pin))+`<p class="muted">${recalled.date} · Métro ${esc(recalled.n)}</p><p class="old-note">${esc(recalled.note)}</p>`;else if(modal==='reference')body=head('Paris Métro map')+referenceMap();else if(modal==='line'){body=detail(get(selected));tint=get(selected).c}else if(modal==='record'){body=record();tint=get(recordLine).c}else if(modal==='period')body=head('Time range')+tabs();else if(modal==='layers')body=head('Map appearance')+[['freq','Ride frequency','Brighter segments mean more journeys.'],['visited','Visited network','All travelled sections glow equally.']].map(([m,t,s])=>`<button class="lineitem" data-mode="${m}"><span>${mode===m?'●':'○'}</span><div><strong>${t}</strong><div class="muted">${s}</div></div></button>`).join('');else if(modal==='station')body=head(esc(station))+stationMemories(station)+'<p class="muted">Connecting lines in your Atlas.</p>'+L.filter(l=>l.p.some(p=>p[2]===station)).map(l=>`<button class="lineitem" data-line="${l.n}">${dot(l)}<span style="flex:1">Métro ${l.n}</span>${A.icon('arrow',15)}</button>`).join('');return `<div class="backdrop"><section class="sheet" role="dialog" aria-modal="true" aria-label="${modal}" style="--sheet-tint:${tint}"><div class="handle"></div>${body}</section></div>`}
-function render(keep=false){let s=keep?root.querySelector('.scroll')?.scrollTop||0:0,ss=keep?root.querySelector('.sheet')?.scrollTop||0:0,fs=keep?root.querySelector('.fleetstrip')?.scrollLeft||0:0;root.innerHTML=`${({atlas,fleet,insights,journal}[page])()}<div class="nav"><nav class="tabbar glass">${[['atlas','map','Atlas'],['fleet','fleet','Fleet'],['insights','stats','Insights'],['journal','history','Journal']].map(([p,i,t])=>`<button class="tab ${page===p?'active':''}" data-page="${p}" ${page===p?'aria-current="page"':''}>${A.icon(i,22)}${t}</button>`).join('')}</nav><button class="add" data-record="1" aria-label="Record journey">${A.icon('plus',28)}</button></div>${notice?`<div class="hint"><span>${esc(notice)}</span></div>`:''}${sheet()}`;if(root.querySelector('.scroll'))root.querySelector('.scroll').scrollTop=s;if(root.querySelector('.sheet'))root.querySelector('.sheet').scrollTop=ss;if(root.querySelector('.fleetstrip'))root.querySelector('.fleetstrip').scrollLeft=fs}
-function notify(t){notice=t;clearTimeout(timer);timer=setTimeout(()=>{notice='';root.querySelector('.hint')?.remove()},2200)}function close(){modal=null;selected=null;editing=null;heatInfo=''}
-root.addEventListener('click',e=>{if(suppress)return;const b=e.target.closest('button,[data-line],[data-station]');if(!b){if(e.target.classList.contains('backdrop')){close();render(true)}return}const d=b.dataset;if(!Object.keys(d).length)return;let keep=true;if(d.ticket){ticketId=d.ticket;modal='ticket';keep=false}if(d.notes){notesOnly=d.notes==='only'}if(d.reference){referenceLine=d.reference;modal='reference';keep=false}if(d.recall && recalled){modal='recall';keep=false}if(d.page){recalled=null;page=d.page;close();keep=false}if(d.modal)modal=d.modal;if(d.line){selected=d.line;modal='line';heatInfo='';keep=false}if(d.station){station=d.station;modal='station'}if(d.close)close();if(d.zoom)zoom=Math.max(1,Math.min(3,zoom+Number(d.zoom)*.25));if(d.resetmap){zoom=1;pan={x:0,y:0};selected=null}if(d.period){period=d.period;heatInfo='';if(modal==='period')modal=null}if(d.mode){mode=d.mode;modal=null}if(d.highlight){selected=d.highlight;page='atlas';modal=null}if(d.record||d.recordline){repeatRoute=null;recalled=null;recordLine=d.recordline||'14';editing=null;modal='record';keep=false}if(d.repeat||d.return){
+let editing=null;function record(){const l=get(recordLine),r=editing?rides.find(r=>String(r.id)===editing):null,a=r?.a??repeatRoute?.a??0,b=r?.b??repeatRoute?.b??l.p.length-1;return `<div class="row"><h2>${r?'Edit':'New'} journey</h2>${circle('close','data-close="1"','Close')}</div><p class="muted">${personal?'Your route lights up on the Atlas.':'Save a ride to start your own map and journal.'}</p><form id="record"><label class="field">Line<select name="n" id="line-select">${L.map(x=>`<option value="${x.n}" ${x.n===l.n?'selected':''}>Métro ${x.n} · ${x.model}</option>`).join('')}</select></label><div class="row"><label class="field" style="flex:1;min-width:0">Departure<select name="a">${l.p.map((p,i)=>`<option value="${i}" ${i===a?'selected':''}>${esc(p[2])}</option>`).join('')}</select></label><label class="field" style="flex:1;min-width:0">Arrival<select name="b">${l.p.map((p,i)=>`<option value="${i}" ${i===b?'selected':''}>${esc(p[2])}</option>`).join('')}</select></label></div><div class="row"><label class="field" style="flex:1;min-width:0">Date<input name="date" type="date" required value="${r?.date||M.dateKey(new Date())}" max="${M.dateKey(new Date())}"></label><label class="field" style="flex:1;min-width:0">Time<input name="time" type="time" required value="${r?rideTime(r):new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit'}).format(new Date())}"></label></div><label class="field">Duration in minutes (optional, otherwise estimated)<input name="minutes" type="number" min="1" max="600" value="${r?.minutes??''}"></label><details><summary>Optional note</summary><label class="field">A note for this ride<textarea name="note" rows="3" placeholder="What happened on the way?">${esc(r?.note)}</textarea></label><label class="field">Remember this at<select name="pin">${stationOptions(l,a,b,r?.pin)}</select></label></details><p class="muted" id="error" style="color:#ffb4a2"></p><button class="glass action" type="submit" style="background:#b4edcf30">Save to my journal</button>${r&&personal?'<button type="button" class="action" data-delete="1" style="color:#ffb4a2">Delete ride</button>':''}</form>`}
+function sheet(){if(!modal)return '';let body='',tint='#a1cfc7';const head=t=>`<div class="row"><h2>${t}</h2>${circle('close','data-close="1"','Close')}</div>`;if(modal==='capture')body=capturePanel();else if(modal==='ticket')body=ticketDetail();else if(modal==='recall' && recalled)body=head(esc(recalled.pin))+`<p class="muted">${recalled.date} · Métro ${esc(recalled.n)}</p><p class="old-note">${esc(recalled.note)}</p>`;else if(modal==='reference')body=head('Paris Métro map')+referenceMap();else if(modal==='line'){body=detail(get(selected));tint=get(selected).c}else if(modal==='record'){body=record();tint=get(recordLine).c}else if(modal==='period')body=head('Time range')+tabs();else if(modal==='layers')body=head('Map appearance')+[['freq','Ride frequency','Brighter segments mean more journeys.'],['visited','Visited network','All travelled sections glow equally.']].map(([m,t,s])=>`<button class="lineitem" data-mode="${m}"><span>${mode===m?'●':'○'}</span><div><strong>${t}</strong><div class="muted">${s}</div></div></button>`).join('');else if(modal==='station')body=head(esc(station))+stationMemories(station)+'<p class="muted">Connecting lines in your Atlas.</p>'+L.filter(l=>l.p.some(p=>p[2]===station)).map(l=>`<button class="lineitem" data-line="${l.n}">${dot(l)}<span style="flex:1">Métro ${l.n}</span>${A.icon('arrow',15)}</button>`).join('');return `<div class="backdrop"><section class="sheet" role="dialog" aria-modal="true" aria-label="${modal}" style="--sheet-tint:${tint}"><div class="handle"></div>${body}</section></div>`}
+function render(keep=false){let s=keep?root.querySelector('.scroll')?.scrollTop||0:0,ss=keep?root.querySelector('.sheet')?.scrollTop||0:0,fs=keep?root.querySelector('.fleetstrip')?.scrollLeft||0:0;root.innerHTML=`${({atlas,fleet,insights,journal}[page])()}<div class="nav"><nav class="tabbar glass">${[['atlas','map','Atlas'],['fleet','fleet','Fleet'],['insights','stats','Insights'],['journal','history','Journal']].map(([p,i,t])=>`<button class="tab ${page===p?'active':''}" data-page="${p}" ${page===p?'aria-current="page"':''}>${A.icon(i,22)}${t}</button>`).join('')}</nav><button class="add" data-modal="capture" aria-label="Ride detection">${A.icon('target',28)}</button></div>${notice?`<div class="hint"><span>${esc(notice)}</span></div>`:''}${sheet()}`;if(root.querySelector('.scroll'))root.querySelector('.scroll').scrollTop=s;if(root.querySelector('.sheet'))root.querySelector('.sheet').scrollTop=ss;if(root.querySelector('.fleetstrip'))root.querySelector('.fleetstrip').scrollLeft=fs}
+function notify(t){notice=t;clearTimeout(timer);timer=setTimeout(()=>{notice='';root.querySelector('.hint')?.remove()},2200)}function close(){if(preview && modal==='capture')resetCapture(false);modal=null;selected=null;editing=null;heatInfo=''}
+root.addEventListener('click',e=>{if(suppress)return;const b=e.target.closest('button,[data-line],[data-station]');if(!b){if(e.target.classList.contains('backdrop')){close();render(true)}return}const d=b.dataset;if(!Object.keys(d).length)return;let keep=true;
+if(d.track)startDetection();
+if(d.sample)runSample();
+if(d.stoptracking){stopCapture();captureStatus='Detection stopped'}
+if(d.ticket){ticketId=d.ticket;modal='ticket';keep=false}if(d.notes){notesOnly=d.notes==='only'}if(d.reference){referenceLine=d.reference;modal='reference';keep=false}if(d.recall && recalled){modal='recall';keep=false}if(d.page){recalled=null;page=d.page;close();keep=false}if(d.modal)modal=d.modal;if(d.line){selected=d.line;modal='line';heatInfo='';keep=false}if(d.station){station=d.station;modal='station'}if(d.close)close();if(d.zoom)zoom=Math.max(1,Math.min(3,zoom+Number(d.zoom)*.25));if(d.resetmap){zoom=1;pan={x:0,y:0};selected=null}if(d.period){period=d.period;heatInfo='';if(modal==='period')modal=null}if(d.mode){mode=d.mode;modal=null}if(d.highlight){selected=d.highlight;page='atlas';modal=null}if(d.record||d.recordline){repeatRoute=null;recalled=null;recordLine=d.recordline||'14';editing=null;modal='record';keep=false}if(d.repeat||d.return){
   const source=rides.find(r=>String(r.id)===(d.repeat||d.return));
   recordLine=source.n;
   repeatRoute=d.return?{a:source.b,b:source.a}:{a:source.a,b:source.b};
   editing=null;recalled=null;modal='record';keep=false;
-}if(d.heat)heatInfo=d.heat;if(d.ride){repeatRoute=null;editing=d.ride;recordLine=rides.find(r=>String(r.id)===editing).n;modal='record';keep=false}if(d.delete&&editing){rides=rides.filter(r=>String(r.id)!==editing);const stored=persist();close();notify(stored?'Ride deleted':'Storage unavailable · changes only last this session')}if(d.export){const url=URL.createObjectURL(new Blob([JSON.stringify(rides,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='metroscope-journeys.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}render(keep)});
+}if(d.heat)heatInfo=d.heat;if(d.ride){if(d.ride===captureId){stopCapture();captureStatus='Detection stopped'}repeatRoute=null;editing=d.ride;recordLine=rides.find(r=>String(r.id)===editing).n;modal='record';keep=false}if(d.delete&&editing){rides=rides.filter(r=>String(r.id)!==editing);const stored=persist();close();notify(stored?'Ride deleted':'Storage unavailable · changes only last this session')}if(d.export){const url=URL.createObjectURL(new Blob([JSON.stringify(rides,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='metroscope-journeys.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}render(keep)});
 root.addEventListener('change',e=>{if(e.target.id==='reference-line'){
   referenceLine=e.target.value;
   render(true);
@@ -192,6 +281,10 @@ if(e.target.name!=='n'){
 recordLine=e.target.value;const l=get(recordLine);form.elements.a.innerHTML=l.p.map((p,i)=>`<option value="${i}">${esc(p[2])}</option>`).join('');form.elements.b.innerHTML=form.elements.a.innerHTML;form.elements.b.value=String(l.p.length-1);pin.innerHTML=stationOptions(l,0,l.p.length-1,null)});
 root.addEventListener('submit',e=>{if(e.target.id!=='record')return;e.preventDefault();const f=new FormData(e.target),a=Number(f.get('a')),b=Number(f.get('b')),r={id:editing||String(Date.now()),n:f.get('n'),a,b,date:f.get('date'),hour:Number(f.get('time').slice(0,2)),minute:Number(f.get('time').slice(3,5)),minutes:Number(f.get('minutes'))||Math.abs(b-a)*4+3};const note=f.get('note').trim(),pin=f.get('pin');
 if(pin&&!note){root.querySelector('#error').textContent='Write a memory to attach to this station.';e.target.elements.note.focus();return}
+const original=editing&&rides.find(ride=>String(ride.id)===editing);
+if(original?.source==='detected' && ['n','a','b','date','hour','minute','minutes'].every(k=>original[k]===r[k])){
+  r.source='detected';r.stationTimes=original.stationTimes;
+}
 if(note)r.note=note;
 if(pin)r.pin=pin;
 if(!M.validate(r,L)){root.querySelector('#error').textContent='Choose two different valid stations and a valid time.';return}recalled=personal&&!editing?M.previousMemory(rides,r,get(r.n)):null;
