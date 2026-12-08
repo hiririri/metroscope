@@ -30,3 +30,20 @@
 .recall-preview small { color: var(--accent); }
 .recall-preview span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .old-note { margin: 14px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ticket-dock { position:absolute; z-index:4; left:14px; right:14px; bottom:88px; border-radius:17px; overflow:hidden; background:#1b3035; box-shadow:0 6px 24px #0005; }
+.ticket { display:block; width:100%; text-align:left; color:#203333; background:#efeade; padding:14px 18px; }
+.ticket-stamp,.ticket-meta { display:flex; justify-content:space-between; gap:8px; font:600 10px/1.4 ui-monospace,monospace; text-transform:uppercase; letter-spacing:.08em; color:#485b56; }
+.ticket-route { display:flex; align-items:center; gap:8px; margin:9px 0 4px; font-size:15px; }
+.ticket-route strong,.ticket-note { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.ticket-note { display:block; font:italic 18px/1.35 Georgia,serif; }
+.ticket-actions { display:flex; justify-content:space-between; padding:0 9px; border-top:2px dashed #92a699; }
+.ticket-actions button { min-height:40px; font-size:12px; }
+.ticket-actions button:last-child { color:var(--accent); font-weight:700; }
+.full-ticket { margin:18px 0; border-radius:10px; }
+.full-ticket .ticket-route strong,.full-ticket .ticket-note { white-space:pre-wrap; overflow-wrap:anywhere; }
+.full-ticket .ticket-note { margin:14px 0; font-size:22px; }
+.ticket-meta { border-top:1px dashed #a6afa5; padding-top:10px; }
+.ticket-dock .recall-preview { padding:9px 18px; margin:0; }
+.journal-entry { border-left:2px solid var(--line); padding-left:12px; }
+.journal-entry strong { font:18px/1.4 Georgia,serif; }
+#record textarea { font:18px/1.4 Georgia,serif; }
