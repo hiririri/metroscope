@@ -33,7 +33,7 @@ node --test tests/*.test.js
 
 ## Features
 
-Atlas with segment-level frequency illumination; map zoom/pan; visited/frequency modes; 7/30-day and lifetime filters; clickable train portraits and line/station details; glass tab bar, controls, fleet strip and bottom sheets; personal activity heatmap; local ride creation/editing/deletion; JSON export and demo reset. Records are stored in the browser's localStorage when available.
+Atlas with segment-level frequency illumination; map zoom/pan; visited/frequency modes; 7/30-day and lifetime filters; clickable train portraits and line/station details; glass tab bar, controls, fleet strip and bottom sheets; personal activity heatmap; local ride creation/editing/deletion; JSON export. Saving the first journey replaces the demo view with a personal atlas. The latest Journal entry offers repeat and return trips, and saving a new ride can surface a previous note from the same station. Records are stored in the browser's localStorage when available.
 
 ## Limitations
 

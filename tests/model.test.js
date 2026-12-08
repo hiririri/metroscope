@@ -12,3 +12,18 @@ test('a station memory belongs to a stop on the recorded journey', () => {
   assert.equal(M.validate({...ride,pin:line.p[0][2]},L),false);
   assert.equal(M.validate({...ride,pin:line.p[2][2],note:'  '},L),false);
 });
+test('legacy migration keeps custom rides and edits across seed dates',()=>{
+  const seeds=M.seed(L,now);
+  const old=M.seed(L,new Date('2025-03-12T12:00:00Z'));
+  const personal={...old[0],id:'personal'};
+  const modified={...old[1],date:'2025-02-01'};
+  assert.deepEqual(M.personalFromLegacy([personal,modified,...old.slice(2)],seeds),[personal,modified]);
+});
+test('recall prefers the pinned station and excludes future and unpinned notes',()=>{
+  const line=L[0], ride={a:0,b:2,date:'2026-03-12',hour:12,pin:line.p[1][2]};
+  const earlier={...ride,note:'At the station',date:'2026-03-10'};
+  const later={...earlier,date:'2026-03-13'};
+  const arrival={...earlier,date:'2026-03-11',pin:line.p[2][2]};
+  assert.equal(M.previousMemory([later,arrival,earlier],ride,line),earlier);
+  assert.equal(M.previousMemory([{...earlier,pin:undefined},later],ride,line),undefined);
+});
