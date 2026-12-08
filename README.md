@@ -37,7 +37,7 @@ Atlas with segment-level frequency illumination; map zoom/pan; visited/frequency
 
 ## On-device ride detection
 
-Open **Ride detection** on Atlas. **Watch a sample ride** replays three station observations without requesting location or adding to the journal. **Enable location detection** uses browser geolocation over HTTPS or localhost. While the page is active, the app matches fixes to supported station anchors locally. Three distinct stops in order on one uniquely matching line create an inferred ticket. Further matches extend the ticket. The app stores station indices, observation times and the journey summary in browser storage. Raw coordinates stay transient. Stop detection in the same panel.
+The current design shows a location introduction on first launch. Dismissing it opens the Atlas. Ride detection controls are hidden for this iteration, and opening the app does not request location. In frequency mode, one ride draws a broken trace, two to four draw a solid line, and five or more add a pale centre and halo. Counts use the selected period.
 
 This prototype infers the route from station proximity. A parallel surface trip can look similar. Underground signal gaps can prevent a match, and a suspended browser cannot provide continuous background tracking.
 
